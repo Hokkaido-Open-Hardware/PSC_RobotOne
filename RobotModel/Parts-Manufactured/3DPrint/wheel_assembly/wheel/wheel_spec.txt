@@ -1,0 +1,38 @@
+## Wheel Assembly — Mechanical Specifications
+
+### 1. ホイール仕様（Wheel Rim）
+
+対応タイヤ：TAMIYA SP-419 レーシングラジアルタイヤ
+
+Rim_Outer_Diameter      = 52.0 mm
+Rim_Center_Diameter     = 47.0 mm
+Rim_Inner_Diameter      = 43.0 mm
+Rim_Width               = 26.0 mm
+Rim_Flange_Height       =  2.5 mm
+Rim_Wall_Thickness      =  2.0 mm
+
+### 2. モーター仕様（BLDC Motor）
+
+使用モーター：2208 80T
+
+Motor_Outer_Diameter    = 28.0 mm
+Motor_Height            = 26.0 mm
+
+### 3. 固定側フランジ仕様（Stator Flange）
+
+Stator_Screw_Size       = M3
+Stator_Screw_Pitch_X    = 19.0 mm
+Stator_Screw_Pitch_Y    = 16.0 mm
+
+### 4. 回転側フランジ仕様（Rotor Flange）
+
+Rotor_Screw_Size        = M2
+Rotor_Screw_Pitch       = 10.0 mm
+Rotor_Boss_Diameter     =  9.0 mm
+Rotor_Boss_Height       =  1.8 mm
+
+### 5. ホイール・モーター間クリアランス
+
+Radial_Clearance        =  7.5 mm
+
+ホイール中央部の内径43mmに対して、モーター外径は28mmとなるため、半径方向に7.5mmのスペースを確保できる。
