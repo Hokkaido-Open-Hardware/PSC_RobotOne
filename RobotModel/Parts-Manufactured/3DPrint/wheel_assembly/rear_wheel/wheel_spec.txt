@@ -26,8 +26,9 @@ Stator_Screw_Pitch_Y    = 16.0 mm
 
 ### 4. 回転側フランジ仕様（Rotor Flange）
 
-Rotor_Screw_Size        = M2
-Rotor_Screw_Pitch       = 10.0 mm
+Rotor_Screw_Size        = M2 × 3（120°間隔）
+Rotor_PCD               = 12.0 mm
+Rotor_Screw_Pitch       = 10.392304845 mm  （隣接穴の中心間、Rotor_PCD × √3 / 2）
 Rotor_Boss_Diameter     =  9.0 mm
 Rotor_Boss_Height       =  1.8 mm
 

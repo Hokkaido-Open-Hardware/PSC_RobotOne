@@ -43,6 +43,7 @@ def dimensions(doc):
         sheet.set(f"C{row}", note)
 
     derived = {
+        "Rotor_Screw_Pitch": "=RotorPCD * sqrt(3) / 2",
         "Rim_Outer_Diameter": "=RimCenterDiameter + 2 * RimFlangeHeight",
         "Rim_Inner_Diameter": "=RimCenterDiameter - 2 * RimWallThickness",
         "Radial_Clearance": "=(RimInnerDiameter - MotorOuterDiameter) / 2",
@@ -57,7 +58,7 @@ def dimensions(doc):
         ("LipWidth", 1.2, "Axial flange crest"),
         ("BeadSeatWidth", 2.2, "Flat bead land at each end"),
         ("KeeperHeight", 0.8, "Triangular bead keeper, 45 degree sides"),
-        ("RotorHoleDiameter", 2.3, "M2 clearance, four holes on a square"),
+        ("RotorHoleDiameter", 2.3, "M2 clearance, three holes at 120 degrees"),
         ("BossDiamAllowance", 0.4, "Diametral clearance on through bore"),
     ]:
         add(name, f"{value} mm", "PROVISIONAL - " + note)
@@ -84,16 +85,23 @@ def bind(sketch, constraint, expression):
     sketch.setExpression(f"Constraints[{i}]", expression)
 
 
-def circle(sketch, diameter, x_sign=0, y_sign=0):
-    x = x_sign * 5.0
-    y = y_sign * 5.0
-    i = sketch.addGeometry(Part.Circle(V(x, y, 0), V(0, 0, 1), 1), False)
-    if x_sign:
-        for axis, sign in [("DistanceX", x_sign), ("DistanceY", y_sign)]:
-            bind(sketch, C(axis, i, 3, sign * 5.0),
-                 f"{sign} * Dimensions.RotorScrewPitch / 2")
-    else:
+def circle(sketch, diameter, angle=None):
+    center = V()
+    if angle is not None:
+        radius = sketch.Document.Dimensions.RotorPCD.Value / 2
+        center = V(radius * math.cos(math.radians(angle)),
+                   radius * math.sin(math.radians(angle)), 0)
+    i = sketch.addGeometry(Part.Circle(center, V(0, 0, 1), 1), False)
+    if angle is None:
         sketch.addConstraint(C("Coincident", i, 3, -1, 1))
+    else:
+        bind(sketch, C("DistanceX", i, 3, center.x),
+             f"Dimensions.RotorPCD / 2 * cos({angle} deg)")
+        if angle == 0:
+            sketch.addConstraint(C("PointOnObject", i, 3, -1))
+        else:
+            bind(sketch, C("DistanceY", i, 3, center.y),
+                 f"Dimensions.RotorPCD / 2 * sin({angle} deg)")
     bind(sketch, C("Diameter", i, 2.0), "Dimensions." + diameter)
 
 
@@ -148,9 +156,8 @@ def build_rim(doc):
 
     holes = body.newObject("Sketcher::SketchObject", "RotorFastenersAndBoss")
     circle(holes, "BossHole")
-    for x in (-1, 1):
-        for y in (-1, 1):
-            circle(holes, "RotorHoleDiameter", x, y)
+    for angle in (0, 120, 240):
+        circle(holes, "RotorHoleDiameter", angle)
     pocket = body.newObject("PartDesign::Pocket", "RotorMountingBores")
     pocket.Profile = holes
     pocket.Reversed = True
@@ -199,9 +206,10 @@ def verify_rim(doc):
         close(shape.common(envelope).Volume, 0)
     # Use the circular rims of the finished bores to check size, depth and XY.
     expected = [(0, 0, mm("BossHole"))]
-    half = mm("RotorScrewPitch") / 2
-    expected += [(x, y, mm("RotorHoleDiameter")) for x in (-half, half)
-                 for y in (-half, half)]
+    radius = mm("RotorPCD") / 2
+    half_pitch = mm("RotorScrewPitch") / 2
+    expected += [(x, y, mm("RotorHoleDiameter")) for x, y in
+                 [(radius, 0), (-radius / 2, half_pitch), (-radius / 2, -half_pitch)]]
     for x, y, dia in expected:
         heights = [edge.Curve.Location.z for edge in shape.Edges
                    if isinstance(edge.Curve, Part.Circle)
@@ -297,8 +305,8 @@ def verify(doc):
     shape = verify_rim(doc)
     sheet = doc.Dimensions
     section = shape.section(Part.makePlane(70, 70, V(-35, -35, sheet.WebThickness.Value/2)))
-    # The web section contains the outer wire, boss, four bores and five windows.
-    assert len(Part.sortEdges(section.Edges)) == 6 + int(sheet.SpokeCount)
+    # The web section contains the outer wire, boss, three bores and five windows.
+    assert len(Part.sortEdges(section.Edges)) == 5 + int(sheet.SpokeCount)
     return shape
 
 

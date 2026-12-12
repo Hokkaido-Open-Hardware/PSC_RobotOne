@@ -22,7 +22,7 @@ STEEL, IRON, COPPER, MAGNET = (.65, .69, .73), (.29, .31, .33), (.80, .37, .14),
 ROWS = [
     ("MotorHeight", "24.25 mm", "Mount to mount, assembled STEP"),
     ("StatorPitchX", "19 mm", "Opposed pair"), ("StatorPitchY", "16 mm", "Opposed pair"),
-    ("RotorPCD", "12 mm", "Four M2 holes at 45 + n*90 deg"),
+    ("RotorPCD", "12 mm", "Three M2 holes at 120 degree intervals"),
     ("StatorBore", "3 mm", "Nominal M3 in STEP"), ("RotorBore", "2 mm", "Nominal M2 in STEP"),
     ("BossDiameter", "8 mm", "Cylindrical land"), ("BossHeight", "1.5 mm", "Above mounting face"),
     ("BossRound", "0.2 mm", "Root and tip rounds"),
@@ -119,14 +119,23 @@ def mounting_pocket(b, stator):
     sk = b.newObject("Sketcher::SketchObject", "FixedHoleCentres" if stator else "RotatingHoleCentres")
     z, depth = (0, 1.5) if stator else (21.45, 2.8)
     sk.Placement = App.Placement(V(0, 0, z), App.Rotation())
-    for sx, sy in ([(1, 0), (-1, 0), (0, 1), (0, -1)] if stator else product((-1, 1), repeat=2)):
-        x, y = (sx * 9.5, sy * 8) if stator else (sx * 6 / math.sqrt(2), sy * 6 / math.sqrt(2))
+    if stator:
+        centers = [(9.5, 0, "Dimensions.StatorPitchX / 2", None),
+                   (-9.5, 0, "-Dimensions.StatorPitchX / 2", None),
+                   (0, 8, None, "Dimensions.StatorPitchY / 2"),
+                   (0, -8, None, "-Dimensions.StatorPitchY / 2")]
+    else:
+        radius = b.Document.Dimensions.RotorPCD.Value / 2
+        centers = [(radius * math.cos(math.radians(a)), radius * math.sin(math.radians(a)),
+                    f"Dimensions.RotorPCD / 2 * cos({a} deg)",
+                    f"Dimensions.RotorPCD / 2 * sin({a} deg)" if a else None)
+                   for a in (0, 120, 240)]
+    for x, y, x_expr, y_expr in centers:
         i = sk.addGeometry(Part.Circle(V(x, y, 0), Z, 1.5 if stator else 1), False)
-        for coord, axis, sign, val, off in (("X", -2, sx, x, "StatorPitchX"), ("Y", -1, sy, y, "StatorPitchY")):
-            if sign:
+        for coord, axis, val, expr in (("X", -2, x, x_expr), ("Y", -1, y, y_expr)):
+            if expr:
                 j = sk.addConstraint(Sketcher.Constraint("Distance" + coord, i, 3, val))
-                expr = f"Dimensions.{off}/2" if stator else "Dimensions.RotorPCD / sqrt(8)"
-                sk.setExpression(f"Constraints[{j}]", f"{sign} * {expr}")
+                sk.setExpression(f"Constraints[{j}]", expr)
             else:
                 sk.addConstraint(Sketcher.Constraint("PointOnObject", i, 3, axis))
         j = sk.addConstraint(Sketcher.Constraint("Diameter", i, 3 if stator else 2))
@@ -151,6 +160,11 @@ def housing(fixed, moving, base, rotor):
     blank = rotor.cut(cylinder(5, 24.25, 3))
     for a, b in product((-1, 1), repeat=2):
         blank = blank.fuse(cylinder(1, 21.45, 2.8, a * math.sqrt(18), b * math.sqrt(18)))
+    # The reference has ventilation slots at the new bolt positions.
+    # Add local mounting lands so each bore has a complete cylindrical wall.
+    for angle in (0, 120, 240):
+        a = math.radians(angle)
+        blank = blank.fuse(cylinder(2, 21.45, 2.8, 6 * math.cos(a), 6 * math.sin(a)))
     bell = body(moving, "Rotor", blank.removeSplitter())
     primitive(bell, "MagnetRecess", "Subtractive", "Dimensions.MagnetOD/2",
               "Dimensions.MagnetHeight", 7.55)
@@ -353,8 +367,8 @@ def verify_assembly(doc):
                                (doc.Shaft.Shape.optimalBoundingBox(False).ZMin, -1.9)):
         close(measured, expected)
     assert bores(doc.Stator.Shape, 1.5, 0) == {(9.5,0),(-9.5,0),(0,8),(0,-8)}
-    r = round(6/math.sqrt(2), 4)
-    assert bores(doc.Rotor.Shape, 1, 24.25) == set(product((-r,r),repeat=2))
+    half_pitch = round(3 * math.sqrt(3), 4)
+    assert bores(doc.Rotor.Shape, 1, 24.25) == {(6, 0), (-3, half_pitch), (-3, -half_pitch)}
     assert bores(doc.Rotor.Shape, 4, 25) == {(0,0)}
 
     wheel_path = HERE.parent / "wheel" / "wheel.FCStd"
@@ -367,7 +381,7 @@ def verify_assembly(doc):
         if existing is None:
             App.closeDocument(wheel_doc.Name)
     wheel.Placement = App.Placement(V(0,0,27.25), App.Rotation(V(1,0,0),180))
-    assert bores(wheel, 1.15, 24.25) == set(product((-5,5),repeat=2))
+    assert bores(wheel, 1.15, 24.25) == bores(doc.Rotor.Shape, 1, 24.25)
     interference = {}
     for b in bodies:
         volume = b.Shape.common(wheel).Volume
